@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.43.1](https://github.com/mParticle/mparticle-web-sdk/compare/v3.43.0...v3.43.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* drain Web SDK v3 events after an integration delay expires ([#1953](https://github.com/mParticle/mparticle-web-sdk/issues/1953)) ([f3b5f24](https://github.com/mParticle/mparticle-web-sdk/commit/f3b5f24f0328e59e80e77200d4fb4e67f2717278))
+* load the Rokt snippet only from an https ROKT_DOMAIN with a host ([#2064](https://github.com/mParticle/mparticle-web-sdk/issues/2064)) ([caee687](https://github.com/mParticle/mparticle-web-sdk/commit/caee687eb7db867734c77a269cded5726956085f))
+* **rokt:** keep order and payment keys to the call that passes them ([#2067](https://github.com/mParticle/mparticle-web-sdk/issues/2067)) ([253ae04](https://github.com/mParticle/mparticle-web-sdk/commit/253ae040ff6b3633dc7c7f9ace7a5a1640278ca8))
+
 ## [3.43.0](https://github.com/mParticle/mparticle-web-sdk/compare/v3.42.0...v3.43.0) (2026-12-07)
 
 
