@@ -422,6 +422,7 @@ const PAGE_EVENTS_KEY = 'page_events';
 const PAGE_VIEW_ATTRIBUTES_KEY = 'page_view_attributes';
 const MPARTICLE_SESSION_ID_KEY = 'mparticle_session_id';
 const MPARTICLE_DEVICE_ID_KEY = 'mparticle_device_id';
+const MPID_KEY = 'mpid';
 const EXIT_INTENT_EXTENSION_NAME = 'exit-intent';
 const EXIT_INTENT_ACCOUNT_ID_OVERRIDES = [
   '3479519924056514560',
@@ -1340,6 +1341,23 @@ class RoktKit implements KitInterface {
     return readSessionId.call(sessionManager) || undefined;
   }
 
+  // Under noRoktFunctional, Rokt does not receive an anonymous shopper's MPID or device ID: one with no identity the
+  // connection passes on. A copy goes to Rokt, so the selectPlacements event logged to mParticle keeps both. The keys
+  // are removed last, so a partner, user or session attribute of the same name cannot put them back.
+  private withoutAnonymousMparticleIds(
+    attributes: Record<string, unknown>,
+    userIdentities: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const isAnonymous = !Object.values(userIdentities || {}).some((value) => isString(value) && value !== '');
+    if (!isAnonymous || !this.isRoktOnlyFunctionalOptOut()) {
+      return attributes;
+    }
+    const roktAttributes = { ...attributes };
+    delete roktAttributes[MPID_KEY];
+    delete roktAttributes[MPARTICLE_DEVICE_ID_KEY];
+    return roktAttributes;
+  }
+
   private readMpDeviceId(): string | undefined {
     // The device application stamp (`das`) outlives the session id: core clears the session on
     // timeout, cross-tab rotation and endSession(), but never the device id, which lives in
@@ -1816,6 +1834,17 @@ class RoktKit implements KitInterface {
       (mp().Rokt?.launcherOptions as Record<string, unknown> | undefined)?.noTargeting === true ||
       this.isDeviceIdDisabled()
     );
+  }
+
+  // noRoktFunctional from init launcherOptions or the page, with no noFunctional from init, the page or consent.
+  // noFunctional, which noDeviceId implies, keeps its own behaviour when both are set.
+  private isRoktOnlyFunctionalOptOut(): boolean {
+    const options = (mp().Rokt?.launcherOptions || {}) as Record<string, unknown>;
+    const manager = mp().getInstance?.()?._CookieConsentManager;
+    const noRoktFunctional = options.noRoktFunctional === true || manager?.getNoRoktFunctional?.() === true;
+    const noFunctional =
+      options.noFunctional === true || this.isDeviceIdDisabled() || manager?.getNoFunctional?.() === true;
+    return noRoktFunctional && !noFunctional;
   }
 
   // Core's normalizeRoktLauncherOptions turns noDeviceId or noDeviceID into noDeviceId, noFunctional and
@@ -2881,7 +2910,7 @@ class RoktKit implements KitInterface {
 
     const selectPlacementsOptions: Record<string, unknown> = {
       ...options,
-      attributes: selectPlacementsAttributes,
+      attributes: this.withoutAnonymousMparticleIds(selectPlacementsAttributes, filteredUserIdentities),
       ...(cacheConfigEntry ? { cacheMatchKeys: getPreselectCacheMatchKeys(cacheConfigEntry) } : {}),
       ...(cacheIdentityKeys ? { cacheIdentityKeys } : {}),
       ...(cacheMatchValues ? { cacheMatchValues } : {}),

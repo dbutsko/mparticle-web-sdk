@@ -1004,6 +1004,121 @@ describe('Rokt consent privacy mapping', () => {
       expect(both.created.noFunctional).toBe(true);
     });
 
+    describe("an anonymous shopper's mParticle IDs", () => {
+      const originalGetDeviceId = mp.getDeviceId;
+      const originalLogEvent = mp.logEvent;
+      let identities: Record<string, string>;
+
+      beforeEach(() => {
+        identities = {};
+        mp.getDeviceId = () => 'device-1';
+        mp.logEvent = vi.fn();
+      });
+
+      afterEach(() => {
+        mp.getDeviceId = originalGetDeviceId;
+        mp.logEvent = originalLogEvent;
+      });
+
+      // The kit's filtered user, holding the identities the connection passes on.
+      const shopper = () => ({ ...currentUser(), getUserIdentities: () => ({ userIdentities: { ...identities } }) });
+
+      const setUp = (launcherOptions: Record<string, boolean> = {}, settings: Record<string, unknown> = {}) => {
+        mp.Rokt.launcherOptions = { ...launcherOptions };
+        useManager();
+        initKit(settings);
+        kit.launcher = launcher;
+        kit.filters = { filteredUser: shopper(), filterUserAttributes: (a: any) => a, userAttributeFilters: [] };
+      };
+
+      const sentAttributes = async (attributes: Record<string, unknown> = {}) => {
+        await kit.selectPlacements({ identifier: 'checkout', attributes });
+        return launcher.selectPlacements.mock.calls[launcher.selectPlacements.mock.calls.length - 1][0].attributes;
+      };
+
+      it('leaves the MPID and device ID out of the offers call, while the mParticle event keeps them', async () => {
+        setUp({ noRoktFunctional: true });
+        const sent = await sentAttributes({ shoe_size: '9' });
+
+        expect(sent).not.toHaveProperty('mpid');
+        expect(sent).not.toHaveProperty('mparticle_device_id');
+        expect(sent.shoe_size).toBe('9');
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(mp.logEvent).toHaveBeenCalledWith(
+          'selectPlacements',
+          expect.anything(),
+          expect.objectContaining({ mpid: '123', mparticle_device_id: 'device-1' }),
+        );
+      });
+
+      it('leaves them out when the page sets noRoktFunctional', async () => {
+        setUp();
+        manager.pageFlags.noRoktFunctional = true;
+        const sent = await sentAttributes();
+        expect(sent).not.toHaveProperty('mpid');
+        expect(sent).not.toHaveProperty('mparticle_device_id');
+      });
+
+      it.each([
+        ['an email', { email: 'shopper@example.com' }, {}],
+        ['a customer ID', { customerid: 'c-1' }, {}],
+        ['a hashed email in the mapped identity type', { other: 'a1b2c3' }, { hashedEmailUserIdentityType: 'Other' }],
+      ])('keeps both for a shopper with %s', async (_label, held, settings) => {
+        identities = held as Record<string, string>;
+        setUp({ noRoktFunctional: true }, settings);
+        const sent = await sentAttributes();
+        expect(sent.mpid).toBe('123');
+        expect(sent.mparticle_device_id).toBe('device-1');
+      });
+
+      it.each([
+        ['no flag', {}],
+        ['noFunctional alone', { noFunctional: true }],
+        ['noFunctional and noRoktFunctional', { noFunctional: true, noRoktFunctional: true }],
+      ])('sends both as today under %s', async (_label, launcherOptions) => {
+        setUp(launcherOptions as Record<string, boolean>);
+        const sent = await sentAttributes();
+        expect(sent.mpid).toBe('123');
+        expect(sent.mparticle_device_id).toBe('device-1');
+      });
+
+      it('sends both as today when consent derives noFunctional alongside noRoktFunctional', async () => {
+        consent.functional = { Consented: false };
+        setUp({ noRoktFunctional: true }, { consentMappingSDK: mappingSetting });
+        const sent = await sentAttributes();
+        expect(sent.mpid).toBe('123');
+        expect(sent.mparticle_device_id).toBe('device-1');
+      });
+
+      it.each([
+        ['partner', 'partner'],
+        ['user', 'user'],
+        ['session', 'session'],
+      ])('cannot be put back by %s attributes of the same name', async (_label, source) => {
+        setUp({ noRoktFunctional: true });
+        const leaked = { mpid: 'leaked', mparticle_device_id: 'leaked' };
+        if (source === 'user') kit.userAttributes = { ...leaked };
+        if (source === 'session') mp.Rokt.getLocalSessionAttributes = () => ({ ...leaked });
+        const sent = await sentAttributes(source === 'partner' ? { ...leaked } : {});
+        expect(sent).not.toHaveProperty('mpid');
+        expect(sent).not.toHaveProperty('mparticle_device_id');
+      });
+
+      it('sends both on the next call once the shopper is identified mid-page', async () => {
+        setUp({ noRoktFunctional: true });
+        expect(await sentAttributes()).not.toHaveProperty('mpid');
+
+        identities = { email: 'shopper@example.com' };
+        mpid = '456';
+        kit.filters.filteredUser = shopper();
+        kit.onUserIdentified(shopper());
+        const sent = await sentAttributes();
+        expect(sent.mpid).toBe('456');
+        expect(sent.mparticle_device_id).toBe('device-1');
+      });
+    });
+
     it('is not accepted as a consent mapping value', () => {
       initKit({ consentMappingSDK: JSON.stringify([{ map: 'functional', value: 'noRoktFunctional' }]) });
       expect(kit._consentMappings).toEqual([]);
