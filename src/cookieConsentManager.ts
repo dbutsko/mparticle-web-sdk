@@ -14,6 +14,15 @@ export interface ICookieConsentFlags {
     noFunctional: boolean;
 
     /**
+     * When true, indicates the user has opted out of functional cookies/tracking
+     * for Rokt only. The Rokt kit and launcher treat it as noFunctional. It never
+     * feeds getNoFunctional, so mParticle's storage, identity, events and other
+     * partners' cookie syncs are unaffected.
+     * Default: false
+     */
+    noRoktFunctional?: boolean;
+
+    /**
      * When true, indicates the user has opted out of targeting cookies/tracking.
      * This flag is used to block cookie syncs and other targeting-related features.
      * Default: false (targeting is allowed)
@@ -48,6 +57,11 @@ export interface ICookieConsentManager {
     getNoFunctional: () => boolean;
 
     /**
+     * Rokt functional tracking is allowed when noRoktFunctional is false (default)
+     */
+    getNoRoktFunctional: () => boolean;
+
+    /**
      * Sharing is allowed when doNotShareOrSell is false (default)
      */
     getDoNotShareOrSell: () => boolean;
@@ -63,8 +77,8 @@ export interface ICookieConsentManager {
 }
 
 /**
- * CookieConsentManager handles storage and access of consent flags (noFunctional, noTargeting,
- * doNotShareOrSell) that are passed via launcherOptions during SDK initialization.
+ * CookieConsentManager handles storage and access of consent flags (noFunctional, noRoktFunctional,
+ * noTargeting, doNotShareOrSell) that are passed via launcherOptions during SDK initialization.
  *
  * These flags allow Rokt integration to respect user privacy choices.
  *
@@ -82,6 +96,7 @@ export default class CookieConsentManager implements ICookieConsentManager {
     constructor(private flags: ICookieConsentFlags) {
         this.flags = {
             noFunctional: flags.noFunctional === true,
+            noRoktFunctional: flags.noRoktFunctional === true,
             noTargeting: flags.noTargeting === true,
             doNotShareOrSell: flags.doNotShareOrSell === true,
         };
@@ -97,6 +112,7 @@ export default class CookieConsentManager implements ICookieConsentManager {
         const previous = this.getCombinedFlags();
         this.pageFlags = {
             noFunctional: flags.noFunctional === true,
+            noRoktFunctional: flags.noRoktFunctional === true,
             noTargeting: flags.noTargeting === true,
             doNotShareOrSell: flags.doNotShareOrSell === true,
         };
@@ -114,7 +130,11 @@ export default class CookieConsentManager implements ICookieConsentManager {
         this.notifyIfChanged(previous);
     }
 
-    /** @internal */
+    /**
+     * @internal The flags that change mParticle's own storage and identity.
+     * noRoktFunctional is left out, so a change to it alone never reaches the
+     * change listener.
+     */
     private getCombinedFlags(): ICookieConsentFlags {
         return {
             noFunctional: this.getNoFunctional(),
@@ -156,6 +176,16 @@ export default class CookieConsentManager implements ICookieConsentManager {
         return this.flags.noFunctional ||
             this.pageFlags.noFunctional === true ||
             this.derivedFlags.noFunctional === true;
+    }
+
+    /**
+     * Returns true if functional tracking is disabled for Rokt only, from
+     * launcherOptions or the page setter. The Rokt kit treats it as
+     * noFunctional; getNoFunctional never includes it.
+     */
+    getNoRoktFunctional(): boolean {
+        return this.flags.noRoktFunctional === true ||
+            this.pageFlags.noRoktFunctional === true;
     }
 
     /**

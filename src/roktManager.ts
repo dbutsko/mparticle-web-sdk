@@ -254,6 +254,7 @@ export default class RoktManager {
      * Omitted and non-boolean flags are unchanged; initialization opt-outs still win.
      * Works without a Rokt kit; a loaded kit uses the combined flags on its
      * next call. Pass the same flags in launcherOptions on the next page load.
+     * noRoktFunctional applies to Rokt only and leaves mParticle's storage on.
      */
     public setPrivacyControl(control: IRoktPrivacyControl): void {
         if (!control || typeof control !== 'object' || Array.isArray(control)) {
@@ -261,7 +262,7 @@ export default class RoktManager {
         }
         let hasUpdate = false;
         let pageFlags: IRoktPrivacyControl | undefined;
-        for (const key of ['noFunctional', 'noTargeting', 'doNotShareOrSell'] as const) {
+        for (const key of ['noFunctional', 'noRoktFunctional', 'noTargeting', 'doNotShareOrSell'] as const) {
             if (hasOwnProp(control, key)) {
                 const value = control[key];
                 if (typeof value === 'boolean') {

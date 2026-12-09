@@ -71,12 +71,17 @@ even when no Rokt kit is loaded:
 mParticle.Rokt.setPrivacyControl({ noTargeting: true, noFunctional: true });
 ```
 
-The object accepts `noTargeting`, `noFunctional` and `doNotShareOrSell` booleans
-(`IRoktPrivacyControl` for TypeScript). Each call updates only the flags passed
-as booleans. Omitted and non-boolean values leave the flag unchanged. Each page
-flag defaults to `false`. Pass `false` to clear that page flag without clearing
-initialization or derived opt-outs. `$NoTargeting` is set to `true` or removed
-from the current user's profile according to the combined targeting flag.
+The object accepts `noTargeting`, `noFunctional`, `noRoktFunctional` and
+`doNotShareOrSell` booleans (`IRoktPrivacyControl` for TypeScript).
+`noRoktFunctional` applies `noFunctional` to Rokt only: the Rokt kit and Rokt's
+cookie sync stop as they do under `noFunctional`, while the SDK's own storage,
+identity, events and other cookie syncs carry on, and the Rokt session ID is kept
+in page memory only. `launcherOptions` accepts it too. Each call updates only
+the flags passed as booleans. Omitted and non-boolean values leave the flag
+unchanged. Each page flag defaults to `false`. Pass `false` to clear that page
+flag without clearing initialization or derived opt-outs. `$NoTargeting` is set
+to `true` or removed from the current user's profile according to the combined
+targeting flag.
 
 Snippet version 3.1 queues calls before load. It applies the queued privacy
 updates in order before SDK initialization and the other queued calls. A later

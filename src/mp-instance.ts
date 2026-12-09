@@ -1756,10 +1756,15 @@ function runPreConfigFetchInitialization(mpInstance, apiKey, config) {
     mpInstance.Logger.verbose(StartingInitialization);
 
     // Initialize CookieConsentManager with privacy flags from launcherOptions
-    const { noFunctional, noTargeting, doNotShareOrSell } = normalizeRoktLauncherOptions(
+    const { noFunctional, noRoktFunctional, noTargeting, doNotShareOrSell } = normalizeRoktLauncherOptions(
         config?.launcherOptions
     );
-    mpInstance._CookieConsentManager = new CookieConsentManager({ noFunctional, noTargeting, doNotShareOrSell });
+    mpInstance._CookieConsentManager = new CookieConsentManager({
+        noFunctional,
+        noRoktFunctional,
+        noTargeting,
+        doNotShareOrSell,
+    });
     // Page and derived flag changes after initialization reach storage and identity.
     mpInstance._CookieConsentManager.setChangeListener(previous =>
         applyPrivacyFlagChange(mpInstance, previous)

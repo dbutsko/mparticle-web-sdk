@@ -118,13 +118,14 @@ export default function CookieSyncManager(
                     return;
                 }
 
-                // For Rokt, block cookie sync under the noTargeting or doNotShareOrSell privacy flag,
-                // or when the browser sends Global Privacy Control
+                // For Rokt, block cookie sync under the noTargeting, doNotShareOrSell or noRoktFunctional
+                // privacy flag, or when the browser sends Global Privacy Control
                 if (moduleId === PARTNER_MODULE_IDS.Rokt) {
                     const nav = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { globalPrivacyControl?: boolean });
                     if (
                         mpInstance._CookieConsentManager.getNoTargeting() ||
                         mpInstance._CookieConsentManager.getDoNotShareOrSell() ||
+                        mpInstance._CookieConsentManager.getNoRoktFunctional() ||
                         (!!nav && nav.globalPrivacyControl === true)
                     ) {
                         return;

@@ -10,6 +10,11 @@ import {
     restoreStoredRecord,
 } from './privacyTransitions';
 import { Dictionary, isObject, generateUniqueId } from './utils';
+import {
+    isRoktSessionIdMemoryOnly,
+    withMemoryRoktSessionId,
+    withoutRoktSessionId,
+} from './roktSessionIdStorage';
 import { IMParticleInstanceManager } from './sdkRuntimeModels';
 
 const Base64 = Polyfill.Base64,
@@ -234,7 +239,16 @@ export default function _Persistence(
             obj.gs.das ||
             generateUniqueId();
 
-        mpInstance._Store.integrationAttributes = obj.gs.ia || {};
+        // Under noRoktFunctional a stored Rokt session ID is not read back,
+        // and the one this page holds stays in memory.
+        mpInstance._Store.integrationAttributes = isRoktSessionIdMemoryOnly(
+            mpInstance
+        )
+            ? withMemoryRoktSessionId(
+                  obj.gs.ia || {},
+                  mpInstance._Store.integrationAttributes
+              )
+            : obj.gs.ia || {};
         mpInstance._Store.context = obj.gs.c || mpInstance._Store.context;
         mpInstance._Store.currentSessionMPIDs =
             obj.gs.csm || mpInstance._Store.currentSessionMPIDs;
@@ -493,7 +507,9 @@ export default function _Persistence(
         data.gs.ssd = store.sessionStartDate
             ? store.sessionStartDate.getTime()
             : 0;
-        data.gs.ia = store.integrationAttributes;
+        data.gs.ia = isRoktSessionIdMemoryOnly(mpInstance)
+            ? withoutRoktSessionId(store.integrationAttributes)
+            : store.integrationAttributes;
 
         return data;
     }
@@ -1101,6 +1117,15 @@ export default function _Persistence(
     this.savePersistence = function(persistence: IPersistenceMinified): void {
         if (isWriteBlocked()) {
             return;
+        }
+
+        // A record read before noRoktFunctional turned on may still hold the
+        // Rokt session ID; it is never written back.
+        if (persistence && persistence.gs && isRoktSessionIdMemoryOnly(mpInstance)) {
+            const ia = withoutRoktSessionId(persistence.gs.ia);
+            if (ia !== persistence.gs.ia) {
+                persistence = { ...persistence, gs: { ...persistence.gs, ia } };
+            }
         }
 
         let encodedPersistence = self.encodePersistence(
