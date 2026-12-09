@@ -267,6 +267,8 @@ interface MParticleInstance {
     syncNoTargetingAttribute?(user: IMParticleUser | null): void;
     getNoTargeting(): boolean;
     getNoFunctional(): boolean;
+    // Absent in a core older than noRoktFunctional.
+    getNoRoktFunctional?(): boolean;
     getDoNotShareOrSell(): boolean;
   };
   setIntegrationAttribute(moduleId: number, attrs: Record<string, unknown>): void;
@@ -1630,12 +1632,13 @@ class RoktKit implements KitInterface {
   }
 
   // What init launcherOptions already restrict today, with noDeviceId implying noTargeting and noFunctional.
+  // noRoktFunctional is noFunctional for the kit and the launcher only; core keeps mParticle's storage on.
   private getInitPrivacyFlags(): PrivacyFlags {
     const options = (mp().Rokt?.launcherOptions || {}) as Record<string, unknown>;
     const isDeviceIdDisabled = this.isDeviceIdDisabled();
     return {
       noTargeting: options.noTargeting === true || isDeviceIdDisabled,
-      noFunctional: options.noFunctional === true || isDeviceIdDisabled,
+      noFunctional: options.noFunctional === true || options.noRoktFunctional === true || isDeviceIdDisabled,
       doNotShareOrSell: options.doNotShareOrSell === true,
     };
   }
@@ -1652,6 +1655,8 @@ class RoktKit implements KitInterface {
         delete target[key];
       }
     }
+    // The launcher knows an init noRoktFunctional only as noFunctional.
+    if (initOptions.noRoktFunctional === true) target.noFunctional = true;
   }
 
   // Values match the flag names in any letter case; an unknown value is reported rather than dropped silently.
@@ -1709,7 +1714,11 @@ class RoktKit implements KitInterface {
     const initFlags = this.getInitPrivacyFlags();
     const flags: PrivacyFlags = {
       noTargeting: initFlags.noTargeting || derived.noTargeting || manager?.getNoTargeting?.() === true,
-      noFunctional: initFlags.noFunctional || derived.noFunctional || manager?.getNoFunctional?.() === true,
+      noFunctional:
+        initFlags.noFunctional ||
+        derived.noFunctional ||
+        manager?.getNoFunctional?.() === true ||
+        manager?.getNoRoktFunctional?.() === true,
       doNotShareOrSell:
         initFlags.doNotShareOrSell || derived.doNotShareOrSell || manager?.getDoNotShareOrSell?.() === true,
     };
@@ -2048,12 +2057,10 @@ class RoktKit implements KitInterface {
       );
     }
     this.refreshConsentPrivacy(true);
-    // noFunctional, which noDeviceId implies, forbids storing anything on the shopper's device.
-    // Applied before anything else, so nothing later in init can fail open.
+    // noFunctional, which noDeviceId and noRoktFunctional imply here, forbids storing anything on the
+    // shopper's device. Applied before anything else, so nothing later in init can fail open.
     const isFunctionalStorageDisabled =
-      this._effectivePrivacyFlags?.noFunctional === true ||
-      (mp().Rokt?.launcherOptions as Record<string, unknown> | undefined)?.noFunctional === true ||
-      this.isDeviceIdDisabled();
+      this._effectivePrivacyFlags?.noFunctional === true || this.getInitPrivacyFlags().noFunctional;
     setDevicePersistenceDisabled(isFunctionalStorageDisabled);
     if (isFunctionalStorageDisabled || this.isTargetingDisabled()) {
       removeKitStorageFromDevice();
